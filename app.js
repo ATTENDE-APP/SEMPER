@@ -4,7 +4,7 @@ import { fromIso, iso, WD } from './calendar.js';
 import { initTTS, stop as stopTTS } from './tts.js';
 
 const APP_VERSION = '1.0 (6)';   // Match iOS marketing version and build.
-const CONTENT_VERSION = 67;   // Internal data/cache revision; matches sw.js, never shown as the release name.
+const CONTENT_VERSION = 68;   // Internal data/cache revision; matches sw.js, never shown as the release name.
 const $ = (s) => document.querySelector(s);
 const store = { get(k, d) { try { const v = localStorage.getItem('rike.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('rike.' + k, JSON.stringify(v)); } catch {} } };
