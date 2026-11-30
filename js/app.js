@@ -183,10 +183,8 @@ function renderCelebs(info) {
     parts.push(`<div class="opts" role="group" aria-label="今日可選"><div class="opts-lab">今日可選：</div>${info.choices.map((c) =>
       `<button class="opt" data-c="${c.id}" aria-pressed="${c.id === cur}"><span class="dot" aria-hidden="true">${c.id === cur ? '◉' : '○'}</span><span>${esc(c.title)} <small>${labOf(c)}</small>${myTag(c.id)}</span></button>`).join('')}</div>`);
   }
-  parts.push(`<button class="addsaint" type="button">＋ 加入我的聖人…</button>`);
   el.innerHTML = parts.join('');
   el.querySelectorAll('button.opt').forEach((b) => b.onclick = () => { S.choice[S.date] = b.dataset.c; render(); });
-  el.querySelector('.addsaint').onclick = (e) => openSaintEditor(null, e.currentTarget);
 }
 
 let dataReady = false;
@@ -364,7 +362,7 @@ function renderMySaints() {
   const el = $('#mySaintsList'); if (!el) return;
   const list = MY.slice().sort((a, b) => a.md.localeCompare(b.md) || a.name.localeCompare(b.name));
   el.innerHTML = list.length ? `<ul class="mslist">${list.map((u) => `<li><button class="msitem" data-id="${esc(u.id)}"><span class="msn">${esc(u.name)}</span><span class="msd">${mdLabel(u.md)}・${RANKS[u.rank] || ''}・${esc(commonLabel(u.common))}通用</span><span class="msedit" aria-hidden="true">編輯 ›</span></button></li>`).join('')}</ul>`
-    : '<p class="about msnone">尚未加入聖人。可在每日標題下按「＋ 加入我的聖人…」，或按下面的「＋ 加入聖人」。需要的資料：名稱、日期、通用部分、等級，以及禱詞中的名字。</p>';
+    : '<p class="about msnone">尚未加入聖人。按下面的「＋ 加入聖人」。需要的資料：名稱、日期、通用部分、等級，以及禱詞中的名字。</p>';
   el.querySelectorAll('.msitem').forEach((b) => b.onclick = () => openSaintEditor(MY.find((u) => u.id === b.dataset.id), b));
   zh(el);
 }
