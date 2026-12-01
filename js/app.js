@@ -4,7 +4,7 @@ import { fromIso, iso, WD } from './calendar.js';
 import { initTTS, stop as stopTTS } from './tts.js';
 
 const APP_VERSION = '1.0 (6)';   // Match iOS marketing version and build.
-const CONTENT_VERSION = 68;   // Internal data/cache revision; matches sw.js, never shown as the release name.
+const CONTENT_VERSION = 69;   // Internal data/cache revision; matches sw.js, never shown as the release name.
 const $ = (s) => document.querySelector(s);
 const store = { get(k, d) { try { const v = localStorage.getItem('rike.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('rike.' + k, JSON.stringify(v)); } catch {} } };
@@ -81,7 +81,7 @@ function renderLine(l, ctx = {}) {
   if (/^(領：|答：)/.test(l)) return `<p>${esc(l)}</p>`;
   let cls = '';
   if (VERSE.has(ctx.k)) cls = MARK_END.test(l) ? '' : 've';
-  else if (ctx.k === 'hymn') cls = /[。；！？」]\s*$/.test(l) ? 've' : '';
+  else if (ctx.k === 'hymn') cls = ctx.hymnEnd ? 've' : '';
   else if (l.length > 34 && !MARK_END.test(l)) cls = 'prose';
   return `<p${cls ? ` class="${cls}"` : ''}>${marks(l)}</p>`;
 }
@@ -103,7 +103,16 @@ function compactInterc(lines) {
 function renderLines(lines, s) {
   if (s.k === 'interc') lines = compactInterc(lines);
   let ctx = { ...s, st: {} };
-  return lines.map((l, i) => { if (!VERSE.has(ctx.k) && l.length < 40 && /^(西默盎|聖母謝主曲|匝加利亞)/.test(l)) ctx = { ...ctx, k: 'gospel' }; return renderLine(l, { ...ctx, prev: lines[i - 1] }); }).join('').replace(/【答】/g, '<span class="spk">【答】</span>');
+  // hymn stanzas: a line ending in 。！？」 ends a stanza; one ending in ； only after at least four lines
+  // (the source has no stanza breaks; ； usually falls inside a stanza, e.g. 「口舌與心靈讚頌聖神；」)
+  const ends = []; let n = 0;
+  if (s.k === 'hymn') for (const l of lines) {
+    if (/^§/.test(l) || /^(夜間或清晨用|日間用|午前|午時|午後)(\s*[（(].*[)）])?$/.test(l) || /^[（(][^）)]*[)）]$/.test(l)) { n = 0; ends.push(false); continue; }
+    n++;
+    const e = /[。！？」]\s*$/.test(l) || (/；\s*$/.test(l) && n >= 4);
+    ends.push(e); if (e) n = 0;
+  }
+  return lines.map((l, i) => { if (!VERSE.has(ctx.k) && l.length < 40 && /^(西默盎|聖母謝主曲|匝加利亞)/.test(l)) ctx = { ...ctx, k: 'gospel' }; return renderLine(l, { ...ctx, prev: lines[i - 1], hymnEnd: ends[i] }); }).join('').replace(/【答】/g, '<span class="spk">【答】</span>');
 }
 const tabs = (attr, items, cur) => `<div class="tabs" role="group">${items.map(([v, lab]) => `<button class="pill" ${attr}="${v}" aria-pressed="${v === cur}">${esc(lab)}</button>`).join('')}</div>`;
 
@@ -140,6 +149,7 @@ function secHead(s) {
 
 function renderSection(s, hour) {
   if (hour === '2' && s.sub && s.sub !== S.sub) return '';
+  if (hour === '2' && s.k === 'psalmody' && s.bySub?.[S.sub]) s = { ...s, lines: s.bySub[S.sub] };   // only the chosen hour's antiphon
   if (hour === '2' && s.k === 'psalmody' && s.complement?.[S.sub]) {
     s = { ...s, alts: [{ label: '本日聖詠', lines: s.lines }, { label: '補充聖詠', lines: s.complement[S.sub] }] };
   }

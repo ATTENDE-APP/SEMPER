@@ -377,7 +377,15 @@ function composeOffice(dateStr, hour, choiceId = '') {
         }
       }
     }
-    if (hour === '2' && sec.k === 'psalmody') sec.complement = complementaryPsalmody(sec, T, pg);
+    if (hour === '2' && sec.k === 'psalmody') {
+      const ants = subAntiphons(sec.lines);
+      if (Object.keys(ants).length) {   // an hour the psalmody section leaves out may have its antiphon further on the page (solemnities)
+        const pr = properSubAntiphons(pg);
+        for (const x of ['午前', '午時', '午後']) if (!ants[x] && pr[x]?.length && new Set(pr[x].map((l) => l.replace(/^對經[^：:]*[：:]\s*/, ''))).size === 1) ants[x] = pr[x][0].replace(/^對經[^：:]*[：:]\s*/, '');
+      }
+      if (Object.keys(ants).length) sec.bySub = Object.fromEntries(['午前', '午時', '午後'].map((x) => [x, linesForSub(sec.lines, x, ants)]));
+      sec.complement = complementaryPsalmody(sec, T, pg, ants);
+    }
     return sec;
   });
   return { title, sections, notes, choices };
@@ -440,7 +448,40 @@ export { iso };
 // Ignore typography and line wrapping when comparing hymn choices; preserve displayed text.
 export const hymnIdentity = (text) => text.join('').normalize('NFKC').replace(/衆/g, '眾').replace(/[\p{P}\p{Z}\p{S}\s]/gu, '');
 
-function complementaryPsalmody(sec, temporal, pg) {
+// 日間祈禱: proper antiphons given per hour (「對經」 then 「(午前)：…」「(午時)：…」「(午後)：…」, or 「(午前)」 then 「對經：…」).
+// Only the antiphon of the chosen hour is said (GILH 81–83), before and after the psalmody.
+const SUB_ANT = /^[（(](午前|午時|午後)[）)]\s*[：:]\s*(\S.*)$/, SUB_MK = /^[（(](午前|午時|午後)[）)]\s*[：:]?\s*$/, ANT_LINE = /^對經[^：:]*[：:]\s*(\S.*)$/;
+function subAntiphons(ls) {
+  const ant = {};
+  ls.forEach((l, i) => {
+    let m;
+    if ((m = l.match(SUB_ANT))) ant[m[1]] ||= m[2];
+    else if ((m = l.match(SUB_MK)) && (ls[i + 1] || '').match(ANT_LINE)) ant[m[1]] ||= ls[i + 1].match(ANT_LINE)[1];
+  });
+  return ant;
+}
+function linesForSub(ls, sub, ant) {
+  const out = [];
+  for (let i = 0; i < ls.length;) {
+    if (!/^對經\s*$/.test(ls[i]) && !SUB_ANT.test(ls[i]) && !SUB_MK.test(ls[i])) {
+      const m = ls[i].match(ANT_LINE);   // the closing antiphon written out for one hour only
+      out.push(m && ant[sub] && Object.entries(ant).some(([k, v]) => k !== sub && v === m[1]) ? `對經：${ant[sub]}` : ls[i]); i++; continue;
+    }
+    const start = i;
+    if (/^對經\s*$/.test(ls[i])) i++;
+    while (i < ls.length) {
+      if (SUB_ANT.test(ls[i])) i++;
+      else if (SUB_MK.test(ls[i])) { i++; if (ANT_LINE.test(ls[i] || '')) i++; }
+      else break;
+    }
+    const run = ls.slice(start, i);
+    if (run.length === 1 && /^對經\s*$/.test(run[0])) { out.push(...run); continue; }
+    if (ant[sub]) out.push(`對經：${ant[sub]}`); else out.push(...run);
+  }
+  return out;
+}
+
+function properSubAntiphons(pg) {
   // Some archived proper psalm sets are embedded after the preceding conclusion.
   const proper = {}; let active = '';
   for (const section of pg.s) for (const line of section.lines || lines(section.id)) {
@@ -448,12 +489,16 @@ function complementaryPsalmody(sec, temporal, pg) {
     if (marker) active = marker[1];
     if (active && /^對經[^：:]*[：:]/.test(line)) (proper[active] ||= []).push(line);
   }
+  return proper;
+}
+function complementaryPsalmody(sec, temporal, pg, subAnt = {}) {
+  const proper = properSubAntiphons(pg);
   const result = {};
   for (const sub of ['午前', '午時', '午後']) {
     const body = lines(`complement-${sub}`);
     if (!body.length) continue;
     // Seasonal/proper antiphons enclose all three psalms, as in the source rubric.
-    const ants = proper[sub]?.length ? proper[sub] : sec.lines.filter((l) => /^對經[^：:]*[：:]/.test(l));
+    const ants = subAnt[sub] ? [`對經：${subAnt[sub]}`] : proper[sub]?.length ? proper[sub] : sec.lines.filter((l) => /^對經[^：:]*[：:]/.test(l));
     const shared = ants.length && new Set(ants.map((l) => l.replace(/^對經[^：:]*[：:]/, ''))).size === 1;
     result[sub] = shared ? [ants[0], ...body.filter((l) => !/^對經/.test(l)), ants[ants.length - 1]]
       : temporal.season === 'easter' ? body.map((l) => /^對經/.test(l) ? '對經：阿肋路亞，阿肋路亞，阿肋路亞。' : l) : body;
